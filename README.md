@@ -1,4 +1,4 @@
-# YouTube Shorts Schedule Manager
+# YouTube Shorts Upload Scheduler (Drag & Drop)
 
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
 ![YouTube Data API](https://img.shields.io/badge/YouTube%20Data%20API-v3%20%2B%20OAuth%202.0-FF0000?logo=youtube&logoColor=white)
@@ -67,7 +67,7 @@ Only the Google accounts you added as test users can sign in.
 ## Download and run (Windows)
 
 1. Install [Python 3](https://www.python.org/downloads/) (the app is developed on 3.13).
-2. Download **Source code (zip)** from the [latest release](https://github.com/REralph/yt-schedule-manager/releases/latest)
+2. Download **Source code (zip)** from the [latest release](https://github.com/REralph/youtube-shorts-upload-scheduler/releases/latest)
    and unzip it.
 3. Do the one-time Google setup above and save your `client_secret.json` in `credentials\`.
 4. Double-click **`setup.bat`** once (it creates a private `.venv` and installs the libraries), then
