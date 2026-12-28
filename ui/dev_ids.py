@@ -216,6 +216,12 @@ _add("0.9.6.35", "History View Toggle (Today / All)", KIND_COMPONENT, descriptio
 _add("0.9.6.36", "History Refresh Button", KIND_COMPONENT, description="Re-checks the WHOLE upload record against YouTube (a few batched read-only calls, 50 videos each): confirms each video is still on the channel, brings its recorded scheduled time in step with the real schedule, and flags anything missing (NOT ON YOUTUBE) or failed. An API/network error changes nothing. See youtube/record_checker.py.")
 _add("0.9.6.37", "Re-check Button (NOT ON YOUTUBE rows)", KIND_COMPONENT, description="Re-checks that one entry against YouTube -- e.g. after restoring a deleted video.")
 _add("0.9.7", "Upload On Specific Day (retired, merged into 0.9.6 One Upload Page)", KIND_SECTION, short_code="UPLOAD-002")  # the whole separate mode/page this used to be no longer exists, and its manual-date capability (0.9.6.16/0.9.6.17) was later removed too -- One Upload Page is purely automatic
+_add("0.9.8", "200-Year Goal Panel", KIND_SECTION, short_code="GOAL-001", description="At the top of the Upload page: how many Shorts are banked against the long-range goal (3 months at the daily rate, then at least N videos a year out to the target), a progress bar, and how long it would take at your upload pace. Counts and estimates only (scheduling/goal.py).")
+_add("0.9.8.1", "Goal Progress Bar", KIND_COMPONENT)
+_add("0.9.8.2", "Goal Estimate Line", KIND_COMPONENT)
+_add("0.9.8.3", "Goal Details Toggle", KIND_COMPONENT)
+_add("0.9.8.4", "Upload-Rate What-If", KIND_COMPONENT)
+_add("0.9.8.5", "Goal Target Settings", KIND_COMPONENT)
 _add("0.9.7.1", "Upload Button (retired)", KIND_COMPONENT)
 _add("0.9.7.2", "Drop Zone (retired)", KIND_COMPONENT)
 _add("0.9.7.3", "Paste Button (retired)", KIND_COMPONENT)
@@ -350,6 +356,12 @@ _add("0.13.7.2", "Recovered Order Table", KIND_COMPONENT, description="Position 
 _add("0.13.7.3", "Save Order Button", KIND_COMPONENT, description="Permanently records the reviewed order as sequence numbers. Enabled only when nothing blocks and every group is decided.")
 
 # ---- 0.14 Calendar (monthly publishing-density overview -- see data/calendar_aggregator.py) ----
+_add("0.18", "3-Month Plan", KIND_PAGE, short_code="PLAN-001", description="Keeps the next 3 months full (Shorts daily, full-length videos on Fridays) and spreads everything beyond over later years, in queue-code order (scheduling/buffer_plan.py). Writes to YouTube only after Confirm & Apply, or by itself if the automatic switch is on.")
+_add("0.18.1", "Plan Settings Row", KIND_COMPONENT)
+_add("0.18.2", "Plan Summary", KIND_COMPONENT)
+_add("0.18.3", "Plan Buttons", KIND_COMPONENT)
+_add("0.18.4", "Plan Automatic Switch", KIND_COMPONENT)
+_add("0.18.5", "Plan Preview", KIND_COMPONENT)
 _add("0.14", "Calendar", KIND_PAGE, short_code="CAL-001", description="Monthly overview of publishing density, with a day-by-day breakdown of what's scheduled.")
 _add("0.14.1", "Header Controls", KIND_SECTION)
 _add("0.14.1.1", "Previous Month Button", KIND_COMPONENT)

@@ -7,8 +7,9 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 
 A Windows desktop app for running a YouTube Shorts channel's upload queue: upload new Shorts into the
-next free slot, keep the publishing schedule in order, change how many Shorts go out per day, and
-optionally let a daily background job pull Shorts forward when the channel is behind its view target.
+next free slot, keep the next three months full, keep the publishing schedule in order, change how many
+Shorts go out per day, and optionally let a daily background job pull Shorts forward when the channel is
+behind its view target.
 It talks to YouTube only through the official **YouTube Data API v3** with OAuth: no browser
 automation, scraping or simulated clicks.
 
@@ -16,7 +17,8 @@ automation, scraping or simulated clicks.
 
 | Tab | What it does |
 |---|---|
-| **Upload** | Pick a Short from your Shorts folder or drag one in, and paste its title and description in one go (*Quick Paste* splits one pasted block into the two). The app schedules it automatically after the last booked date, checks the file's quality with `ffprobe`, uploads it with a resumable upload, then **verifies the video really reached YouTube** with a limited retry loop. |
+| **Upload** | Pick a Short from your Shorts folder or drag one in, and paste its title and description in one go (*Quick Paste* splits one pasted block into the two). The app schedules it automatically after the last booked date, checks the file's quality with `ffprobe`, uploads it with a resumable upload, then **verifies the video really reached YouTube** with a limited retry loop. A panel at the top shows how far the queue reaches towards a long-range goal (up to 200 years of videos) and how long it would take at your upload pace. |
+| **3-Month Plan** | Keeps the next three months full, Shorts every day and full-length videos on Fridays, and spreads everything beyond that over the following years. As days pass, the next videos in line move forward, always in queue order. Shorts and full-length videos have their own queues and permanent codes. |
 | **Auto Boost** | A headless daily job ([`auto_schedule_runner.py`](auto_schedule_runner.py), run by Windows Task Scheduler) groups recent Shorts' views by publish day, checks the channel against its daily or weekly target, and pulls queued Shorts forward to tomorrow when needed. Order is kept, double runs are guarded against, and every decision is logged. |
 | **Daily Upload Frequency** | Choose 1–6 Shorts per day. The queue order comes from **permanent sequence numbers**, not the current dates, so an already-scrambled schedule can't spread its disorder. There is a full before/after preview, and a "recover & review the order" step rebuilds the order from upload history when it was never recorded. |
 | **Calendar** | Month view of what publishes when. |
@@ -32,7 +34,8 @@ automation, scraping or simulated clicks.
 
 **Safety rules the code follows**
 
-- Every schedule change is **previewed before anything is sent** to YouTube.
+- Every schedule change is **previewed before anything is sent** to YouTube. The 3-Month Plan only updates by
+  itself if you switch that on, and it always leaves enough of the day's API allowance for uploads.
 - Rescheduling re-reads a video's full status first and changes only `status.publishAt`, so privacy,
   made-for-kids and other settings are never altered as a side effect.
 - Saves are atomic, and crashes and API errors are logged locally (`data/`) for troubleshooting.
@@ -42,7 +45,7 @@ automation, scraping or simulated clicks.
 - **Python 3.13**, **CustomTkinter** UI with drag-and-drop (`tkinterdnd2`)
 - **google-api-python-client** + **google-auth-oauthlib** (OAuth 2.0 desktop flow, token refresh)
 - **OpenCV** (headless) and **Pillow** for thumbnails, **ffprobe** for read-only video inspection
-- Standalone regression-test scripts in [`tests/`](tests/)
+- About 1,000 regression checks in [`tests/`](tests/), run on Windows by GitHub Actions for every change
 
 ## One-time setup (you do this once, in your browser)
 
@@ -105,7 +108,7 @@ main.py                    app entry point
 auto_schedule_runner.py    Auto Boost daily job (Task Scheduler)
 auth/                      OAuth flow and token storage
 youtube/                   API client, models, quota tracking, upload verification, ffprobe info
-scheduling/                slot rules, next-slot finder, ordering, daily frequency, auto boost
+scheduling/                slot rules, next-slot finder, ordering, daily frequency, 3-month plan, auto boost
 data/                      config, history, queue order, crash and error logs (JSON files are git-ignored)
 ui/                        CustomTkinter window, pages, widgets and dialogs
 tests/                     regression-test scripts

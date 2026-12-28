@@ -43,6 +43,9 @@ class AppState:
         # Page Info" work out what to copy without the page itself needing to say so.
         self.current_tab: str = ""
 
+        # True while a video is being uploaded (the automatic 3-month plan update waits for it)
+        self.upload_busy: bool = False
+
         # Currently-selected component in Developer Mode's info panel (dev_id string).
         self.dev_selected_component: Optional[str] = None
 

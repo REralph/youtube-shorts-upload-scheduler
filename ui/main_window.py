@@ -23,6 +23,7 @@ from ui.threading_utils import safe_after, start_worker
 from ui.pages.auto_schedule_settings_page import AutoScheduleSettingsPage
 from ui.pages.calendar_page import CalendarPage
 from ui.pages.daily_upload_frequency_page import DailyUploadFrequencyPage
+from ui.pages.plan_page import PlanPage
 from ui.pages.settings_page import SettingsPage
 from ui.pages.upload_page import UploadPage
 from ui.widgets.dev_panel import DevInfoPanel, DevModeBanner
@@ -31,6 +32,7 @@ from youtube.video_repo import VideoRepository
 
 TAB_LABELS = {
     "Upload": "Upload",
+    "Plan": "3-Month Plan",
     "AutoSchedule": "Auto Boost",
     "Push": "Daily Upload Frequency",
     "Calendar": "Calendar",
@@ -57,6 +59,7 @@ class MainWindow(ctk.CTkFrame):
 
         self.daily_upload_frequency_page = None  # set once built; a page that failed to build stays None (see _build_page)
         self.calendar_page = None
+        self.plan_page = None
 
         DevModeBanner(self, self.state, grid_row=0)
 
@@ -90,6 +93,7 @@ class MainWindow(ctk.CTkFrame):
         # Crash History, instead of preventing the whole window -- and every other tab --
         # from opening.
         self._build_page(TAB_LABELS["Upload"], lambda tab: UploadPage(tab, self.state))
+        self.plan_page = self._build_page(TAB_LABELS["Plan"], lambda tab: PlanPage(tab, self.state))
         self._build_page(TAB_LABELS["AutoSchedule"], lambda tab: AutoScheduleSettingsPage(tab, self.state))
         self.daily_upload_frequency_page = self._build_page(TAB_LABELS["Push"], lambda tab: DailyUploadFrequencyPage(tab, self.state))
         self.calendar_page = self._build_page(TAB_LABELS["Calendar"], lambda tab: CalendarPage(tab, self.state))
@@ -133,7 +137,9 @@ class MainWindow(ctk.CTkFrame):
     def _on_tab_changed(self) -> None:
         active = self.tabview.get()
         self.state.set_current_tab(active)
-        if active == TAB_LABELS["Push"] and self.daily_upload_frequency_page is not None:
+        if active == TAB_LABELS["Plan"] and self.plan_page is not None:
+            self.plan_page.on_tab_focus()
+        elif active == TAB_LABELS["Push"] and self.daily_upload_frequency_page is not None:
             self.daily_upload_frequency_page.on_tab_focus()
         elif active == TAB_LABELS["Calendar"] and self.calendar_page is not None:
             self.calendar_page.on_tab_focus()
@@ -148,8 +154,14 @@ class MainWindow(ctk.CTkFrame):
                 diagnostics.report_recovered("Start-up schedule refresh", e, page="Startup")
             safe_after(self, self.state.notify_videos_changed)
             safe_after(self, self._backfill_order_codes)
+            safe_after(self, self._update_plan)
 
         start_worker(worker, name="Start-up schedule refresh", page="Startup")
+
+    def _update_plan(self) -> None:
+        """Does nothing unless the 3-month plan's automatic switch is on and the schedule was just read from YouTube."""
+        if self.plan_page is not None:
+            self.plan_page.auto_run()
 
     def _backfill_order_codes(self) -> None:
         """Every recorded video gets its description kept beside its code, and every upload in the History gets its code (only fills in

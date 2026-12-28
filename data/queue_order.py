@@ -314,3 +314,28 @@ class QueueOrderStore:
             "records": [{**dataclasses.asdict(r), "code": r.code} for r in sorted(self._records.values(), key=lambda r: r.seq)],  # "code" is derived from seq -- written so the file reads on its own, ignored when loading
         }
         safe_io.atomic_write_json(self.path, payload)
+
+
+class LongVideoOrderStore(QueueOrderStore):
+    """Full-length videos have their own order and their own codes (V0001, V0002...), in their own file next to the Shorts
+    ledger (its path follows QUEUE_ORDER_PATH, so redirecting that redirects this too). There is no earlier order to recover, so
+    the first video added starts the record."""
+
+    @property
+    def path(self) -> Path:
+        return self._path or QUEUE_ORDER_PATH.with_name("queue_order_long.json")
+
+    def code_of(self, video_id: str) -> str:
+        code = super().code_of(video_id)
+        return f"V{code}" if code else ""
+
+    def next_code(self) -> str:
+        return "V" + (super().next_code() or format_code(SEQ_STEP))
+
+    def append(self, video_id: str, title: str = "", evidence: str = "", source: str = SOURCE_UPLOAD, description: str = ""):
+        if not video_id:
+            return None
+        with self._lock:
+            if self.adopted_at is None:
+                self.adopt([])
+        return super().append(video_id, title, evidence, source, description)

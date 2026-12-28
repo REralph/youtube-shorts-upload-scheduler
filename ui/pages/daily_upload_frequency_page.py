@@ -29,6 +29,7 @@ import customtkinter as ctk
 from data import diagnostics
 from data.auto_schedule_config import AutoScheduleConfig
 from data.order_codes import backfill_order_codes
+from data.plan_settings import PlanSettings
 from data.queue_order import QueueOrderStore, format_code
 from data.upload_activity import UploadActivityLog
 from scheduling import daily_frequency as df
@@ -316,7 +317,8 @@ class DailyUploadFrequencyPage(ctk.CTkFrame):
         if not self.winfo_exists():
             return
         now = _now()
-        self.time_label.configure(text=f"Now: {now.astimezone().strftime('%d %b %Y, %H:%M')}")
+        plan_note = "   •   The 3-Month Plan is ON: applying here would pull its later-year videos back into daily slots." if PlanSettings.load().active else ""
+        self.time_label.configure(text=f"Now: {now.astimezone().strftime('%d %b %Y, %H:%M')}{plan_note}")
         videos = self.state.repo.videos if self.state.repo else []
         freq = self.slot_control.selected_count()
         reg = QueueOrderStore.shared()

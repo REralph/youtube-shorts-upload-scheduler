@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import customtkinter as ctk
 
+from data import diagnostics
 from ui.app_state import AppState
 from ui.widgets.basic_upload_panel import BasicUploadPanel
 from ui.widgets.dev_tag import DevTag
+from ui.widgets.goal_panel import GoalPanel
 
 
 class UploadPage(ctk.CTkFrame):
@@ -25,6 +27,12 @@ class UploadPage(ctk.CTkFrame):
         header.pack(fill="x", padx=16, pady=(16, 8))
         ctk.CTkLabel(header, text="Upload", font=ctk.CTkFont(size=20, weight="bold")).pack(side="left")
         DevTag(header, state, "0.9").show(side="left", padx=(8, 0))
+
+        # the long-range goal sits above the upload itself; if it cannot be built the upload page still works
+        try:
+            GoalPanel(self.scroll, state).pack(fill="x", padx=16, pady=(0, 10))
+        except Exception as e:
+            diagnostics.report_recovered("Building the goal panel", e, page="Upload")
 
         panel = BasicUploadPanel(self.scroll, state)
         panel.pack(fill="x", padx=16, pady=(0, 20))

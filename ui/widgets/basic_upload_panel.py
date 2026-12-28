@@ -130,7 +130,9 @@ from tkinterdnd2 import DND_FILES
 
 from data import diagnostics
 from data.auto_schedule_config import MAX_SLOT_COUNT, MIN_SLOT_COUNT, AutoScheduleConfig
-from data.queue_order import QueueOrderStore
+from data.plan_settings import PlanSettings
+from data.goal_settings import GoalSettings
+from data.queue_order import LongVideoOrderStore, QueueOrderStore
 from data.shorts_folder import (
     CheckNewResult,
     FolderVideoEntry,
@@ -150,6 +152,7 @@ from data.upload_activity import (
     UploadActivityEntry,
     UploadActivityLog,
 )
+from scheduling import buffer_plan
 from scheduling.next_slot import find_upload_slots_at_rate
 from ui.app_state import AppState
 from ui.dev_reporting import report_error
@@ -163,7 +166,7 @@ import youtube.record_checker as record_checker
 import youtube.upload_verifier as upload_verifier
 from youtube.client import Playlist
 from youtube.errors import classify_exception
-from youtube.models import strip_hashtags
+from youtube.models import SHORT_MAX_SECONDS, strip_hashtags
 from youtube.video_tech_info import (
     VideoTechInfo,
     compare as compare_tech_info,
@@ -299,6 +302,11 @@ class SelectedVideo:
     status: str = "pending"  # pending | uploading | done | failed
     error: str = ""
     q_number: str = ""  # set only when this came from the watched Shorts folder
+    duration_seconds: int = 0  # 0 = not known yet, treated as a Short
+
+    @property
+    def is_long(self) -> bool:
+        return self.duration_seconds > SHORT_MAX_SECONDS
 
     @property
     def ready(self) -> bool:
@@ -1011,7 +1019,9 @@ class BasicUploadPanel(ctk.CTkFrame):
     def _refresh_order_code_label(self) -> None:
         """Shows the code the selected video will be given when it is uploaded."""
         try:
-            code = QueueOrderStore.shared().next_code() if self._selected is not None else ""
+            code = ""
+            if self._selected is not None:
+                code = (LongVideoOrderStore() if self._selected.is_long else QueueOrderStore.shared()).next_code()
             self.order_code_label.configure(text=f"CODE {code}" if code else "")
         except Exception:
             pass  # a label must never get in the way of selecting a video
@@ -1030,6 +1040,10 @@ class BasicUploadPanel(ctk.CTkFrame):
         if not self.winfo_exists() or self._selected is None:
             return
         self.duration_label.configure(text=format_duration(duration_seconds) or "--:--")
+        self._selected.duration_seconds = duration_seconds or 0
+        if self._selected.is_long:  # full-length videos have their own codes and their own day
+            self._refresh_order_code_label()
+            self._update_schedule_preview()
         if thumbnail is not None:
             self._thumb_keepalive.append(thumbnail)
             del self._thumb_keepalive[:-6]  # only the newest is on screen -- the old ones no longer need to be pinned (this used to grow with every video ever selected)
@@ -1243,6 +1257,20 @@ class BasicUploadPanel(ctk.CTkFrame):
 
         self._start_worker(worker)
 
+    def _next_slot(self, existing: list, rate: int, selected) -> tuple:
+        """(when the next upload publishes, a note about the plan or ""). With the 3-month plan on, the plan decides; otherwise
+        it continues from the end of the schedule at the daily rate, as before."""
+        settings = PlanSettings.load()
+        if settings.active:
+            goal, now = GoalSettings.load(), dt.datetime.now(dt.timezone.utc)
+            times = AutoScheduleConfig.load().get_slot_times(settings.per_day)
+            short_lane, long_lane = buffer_plan.make_lanes(times, settings.friday_time, goal.per_year, goal.years, now)
+            lane = long_lane if selected is not None and selected.is_long else short_lane
+            slot, inside = buffer_plan.next_upload_slot(existing, lane, now)
+            return slot, "3-month plan: next free place in the next 3 months" if inside else "3-month plan: the next 3 months are full, so this goes to a later year"
+        slots = find_upload_slots_at_rate(existing, 1, rate)
+        return (slots[0] if slots else None), ""
+
     def _update_schedule_preview(self) -> None:
         """Refreshes the prominent "next schedule position" card from whatever's already
         cached locally -- no network call (see _recalibrate_and_preview() for the version
@@ -1264,14 +1292,13 @@ class BasicUploadPanel(ctk.CTkFrame):
             return
 
         existing = list(self.state.repo.videos) if self.state.repo else []
-        slots = find_upload_slots_at_rate(existing, 1, rate)
-        if not slots:
+        slot, plan_note = self._next_slot(existing, rate, self._selected)
+        if slot is None:
             self.position_date_label.configure(text="Calculating...")
             self.position_time_label.configure(text="")
             self.position_subtitle_label.configure(text="")
             self._update_diagnostics()
             return
-        slot = slots[0]
         today = dt.date.today()
         day = slot.astimezone().date()
         position = sum(1 for v in existing if v.publish_at and v.publish_at.astimezone().date() == day) + 1
@@ -1283,7 +1310,7 @@ class BasicUploadPanel(ctk.CTkFrame):
         self.position_date_label.configure(text=slot.strftime("%d %B %Y").upper())
         self.position_time_label.configure(text=slot.strftime("%I:%M %p"))
         self.position_subtitle_label.configure(
-            text=f"Daily allocation {position} / {rate}  •  Schedule extends to {extends_to}"
+            text=plan_note or f"Daily allocation {position} / {rate}  •  Schedule extends to {extends_to}"
         )
         self._update_diagnostics()
 
@@ -1748,6 +1775,7 @@ class BasicUploadPanel(ctk.CTkFrame):
 
         selected.status = "uploading"
         self._uploading = True
+        self.state.upload_busy = True
         self._lock_ui(True)
         playlists = list(self._playlists)
         filename = os.path.basename(selected.file_path)
@@ -1781,7 +1809,7 @@ class BasicUploadPanel(ctk.CTkFrame):
                     pass
                 existing = list(self.state.repo.videos) if self.state.repo else []
                 rate = self._current_daily_rate()
-                slot = find_upload_slots_at_rate(existing, 1, rate)[0]
+                slot = self._next_slot(existing, rate, selected)[0]
                 self._safe_after(lambda: self._activity_update(entry, scheduled_at=slot.isoformat()))
 
                 last_error_message = ""
@@ -1888,9 +1916,10 @@ class BasicUploadPanel(ctk.CTkFrame):
         its q-number uploaded so it can never resurface as new, clear the selection, and
         let other pages know. Returns the video's order code ('' if it has none)."""
         self._uploading = False
+        self.state.upload_busy = False
         self._active_upload_entry_id = ""
         self._lock_ui(False)
-        code = self._record_queue_position(video_id, selected.title, selected.description)
+        code = self._record_queue_position(video_id, selected.title, selected.description, selected.is_long)
         if selected.q_number:
             self._registry.mark_uploaded(selected.q_number, video_id)
         if self._selected is selected:
@@ -1909,17 +1938,18 @@ class BasicUploadPanel(ctk.CTkFrame):
         return code
 
     @staticmethod
-    def _record_queue_position(video_id: str, title: str, description: str = "") -> str:
+    def _record_queue_position(video_id: str, title: str, description: str = "", is_long: bool = False) -> str:
         """A new upload goes to the END of the permanent queue order (data/queue_order.py), so its place never
         depends on the date it was given, and it gets the next CODE (0232, 0233...), which is kept with its title and
         description in the ledger and in the upload History. The code stays inside the app: nothing about it is sent to
         YouTube. Returns the code ('' until an order has been recorded); never lets a problem with the ledger interfere
         with the upload itself."""
         try:
-            rec = QueueOrderStore.shared().append(
+            store = LongVideoOrderStore() if is_long else QueueOrderStore.shared()
+            rec = store.append(
                 video_id, title=title, evidence="added to the end of the queue when it was uploaded", description=description,
             )
-            return rec.code if rec is not None else ""
+            return store.code_of(video_id) if rec is not None else ""
         except Exception as e:
             diagnostics.report_recovered("Recording the new upload's place in the queue order", e, page="Upload")
             return ""
@@ -2209,6 +2239,7 @@ class BasicUploadPanel(ctk.CTkFrame):
         are deliberately left exactly as they were (never cleared/discarded) so Upload can
         simply be pressed again, and the error dialog's Retry button does exactly that."""
         self._uploading = False
+        self.state.upload_busy = False
         self._active_upload_entry_id = ""
         self._lock_ui(False)
         self._last_upload_error = error

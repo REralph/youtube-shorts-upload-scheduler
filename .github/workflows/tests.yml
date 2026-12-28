@@ -1,0 +1,47 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests (part ${{ matrix.part }} of 4)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Use a full-size screen (the tests open the real window)
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      # Left out here, to run on a PC: test_window_fluidity.py times real repaints, and the other two need ffprobe and a
+      # window 1300 pixels high, more than these machines can show.
+      - name: Run this part's test files
+        shell: bash
+        run: |
+          failed=0; passed=0
+          for t in $(ls tests/test_*.py | grep -vE 'window_fluidity|quality_info_collapsible|upload_verification_ui' | awk "NR % 4 == ${{ matrix.part }} - 1"); do
+            code=0; timeout 300 python -u "$t" > out.txt 2>&1 || code=$?
+            n=$(grep -c '^PASS' out.txt || true); passed=$((passed + n))
+            if [ $code -ne 0 ] || grep -q '^FAIL' out.txt; then
+              failed=1; echo "::error::$t (exit $code)"; grep -v '^PASS' out.txt | tail -60
+            else
+              echo "ok  $t  $n checks"
+            fi
+          done
+          echo "$passed checks passed"
+          exit $failed

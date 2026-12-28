@@ -135,7 +135,7 @@ def apply_schedule_result(
         raw_statuses = {vid: v.raw_status for vid, v in fetched.items()}
         now = dt.datetime.now(dt.timezone.utc)
 
-        stopped_at = None
+        stopped_at = refused_year = None
         for i, a in enumerate(assignments, start=1):
             status_cb(f"Applying {i}/{n}...")
             raw_status = raw_statuses.get(a.video_id)
@@ -158,6 +158,9 @@ def apply_schedule_result(
                 if e.reason == "quotaExceeded":
                     stopped_at = i
                     break
+                if e.reason == "invalidPublishAt" and a.new_publish_at.year > now.year + 1:
+                    stopped_at, refused_year = i, a.new_publish_at.year
+                    break
             except Exception as e:
                 failed.append(f"{a.title}: {e}")
                 failed_ids.add(a.video_id)
@@ -165,7 +168,8 @@ def apply_schedule_result(
         if stopped_at is not None:
             # the loop stopped early: everything it never reached was not applied either
             failed_ids.update(a.video_id for a in assignments[stopped_at:])
-            failed.append(f"Stopped after {stopped_at - 1} of {n}: YouTube's daily quota ran out. Nothing else was changed -- run it again later and only the remaining videos are updated.")
+            why = f"YouTube refused a date in {refused_year}" if refused_year else "YouTube's daily quota ran out"
+            failed.append(f"Stopped after {stopped_at - 1} of {n}: {why}. Nothing else was changed -- run it again later and only the remaining videos are updated.")
         _forget_changes(state, entry, failed_ids)
 
         if succeeded:
